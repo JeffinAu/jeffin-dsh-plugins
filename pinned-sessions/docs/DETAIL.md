@@ -9,7 +9,7 @@
 - 行首 16px 状态位：会话在运行时显示和会话列表相同的运行中圆点（共享 `StateDot`），空闲时留空，标题位置不会跳。
 - 当前打开的会话高亮：使用内置行的选中底色 token（`--dsw-alias-interactive-bg-hover`），并带 `aria-current`。
 - 行尾取消置顶按钮常显（不再只在悬停时出现），图标用共享的 `IconPinFillRegular`，提示条用共享 `Tooltip`，与内置会话行的取消置顶按钮一致。
-- **拖动可自由排序**：拖住任意一行到另一行上即可调换位置，顺序记在浏览器本地（localStorage `pinned-sessions.order`），刷新、重启都保留；之后新置顶的会话排在最前。
+- **拖动可自由排序**：拖住任意一行，指针落在目标行的上半/下半决定插到它前面还是后面，落点处显示和内置会话列表**同款的蓝色插入线**（左侧小箭头 + 2px 蓝线，颜色取 `--dsw-alias-state-business-primary`），拖动中的行半透明；顺序记在浏览器本地（localStorage `pinned-sessions.order`），刷新、重启都保留；之后新置顶的会话排在最前。
 - 列表最高 32vh，超出在块内滚动；没有置顶会话时整块不渲染，不占位置。
 - 侧边栏收成窄栏（图标模式）时不渲染。
 - 数据直接订阅 `sessions.list` / `workspaces.list`，置顶、改名、运行状态实时反映。

@@ -55,11 +55,27 @@ window.__ModuleLoader__.load({
 .pinned-dock__head { display: flex; align-items: baseline; gap: 6px; padding: 2px 10px 0; font-size: 11px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--dsw-alias-label-tertiary, rgba(127,127,127,.9)); }
 .pinned-dock__count { font-weight: 500; }
 .pinned-dock__list { display: flex; flex-direction: column; gap: 1px; max-height: 32vh; overflow: auto; }
-.pinned-row { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px; border-radius: 6px; cursor: pointer; color: var(--dsw-alias-label-primary, inherit); font-size: 13px; }
+.pinned-row { position: relative; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px; border-radius: 6px; cursor: pointer; color: var(--dsw-alias-label-primary, inherit); font-size: 13px; }
 .pinned-row:hover { background: var(--dsw-alias-bg-layer-2, rgba(127,127,127,.12)); }
 .pinned-row--active { background-color: var(--dsw-alias-interactive-bg-hover, rgba(127,127,127,.16)); }
 .pinned-row--dragging { opacity: .45; }
-.pinned-row:active { cursor: grabbing; }
+/* Same insert marker as the shipped session rows: a leading chevron and a 2px
+   rule between rows, absolutely positioned so it changes no layout. */
+.pinned-row--before::before, .pinned-row--after::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  right: 0;
+  height: 12px;
+  background:
+    linear-gradient(55deg, transparent calc(50% - 1px), var(--dsw-alias-state-business-primary, #4a8cff) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) 0 0 / 5px 7px no-repeat,
+    linear-gradient(125deg, transparent calc(50% - 1px), var(--dsw-alias-state-business-primary, #4a8cff) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) 0 5px / 5px 7px no-repeat,
+    linear-gradient(var(--dsw-alias-state-business-primary, #4a8cff) 0 0) 4px 5px / calc(100% - 4px) 2px no-repeat;
+  pointer-events: none;
+}
+.pinned-row--before::before { top: -7px; }
+.pinned-row--after::after { bottom: -7px; }
 .pinned-row:focus-visible { outline: 2px solid var(--dsw-alias-border-l2, rgba(80,140,255,.9)); outline-offset: -2px; }
 .pinned-row__status { flex: none; width: 16px; height: 16px; display: flex; align-items: center; justify-content: center; }
 .pinned-row__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -130,6 +146,8 @@ window.__ModuleLoader__.load({
       // still mount this component.
       const [savedOrder, setSavedOrder] = React.useState(readSavedOrder)
       const [dragId, setDragId] = React.useState(null)
+      /** Row under the pointer and which half: the insert line sits there. */
+      const [over, setOver] = React.useState(null)
       // Pins the user has already placed keep their saved order; a pin made
       // after that leads, the way the Host puts the newest pin first.
       const orderedIds = React.useMemo(() => {
@@ -142,15 +160,17 @@ window.__ModuleLoader__.load({
       if (wide !== true) return children
       if (pinnedIds.length === 0) return children
 
-      const move = (targetId) => {
+      const move = (targetId, half) => {
         if (dragId === null || dragId === targetId) return
         const next = orderedIds.filter(id => id !== dragId)
-        const index = next.indexOf(targetId)
+        let index = next.indexOf(targetId)
         if (index < 0) return
+        if (half === 'after') index += 1
         next.splice(index, 0, dragId)
         setSavedOrder(next)
         writeSavedOrder(next)
         setDragId(null)
+        setOver(null)
       }
 
       const workspaceItems = Array.isArray(workspaceSnapshot.items) ? workspaceSnapshot.items : []
@@ -179,13 +199,23 @@ window.__ModuleLoader__.load({
             h('span', null, t('title')),
             h('span', { className: 'pinned-dock__count' }, String(rows.length)),
           ),
-          h('div', { className: 'pinned-dock__list' },
+          h('div', {
+            className: 'pinned-dock__list',
+            onDragLeave: (event) => {
+              // Leaving the list itself clears the marker; row-to-row movement
+              // sets it again on the next dragover.
+              if (event.currentTarget.contains(event.relatedTarget)) return
+              setOver(null)
+            },
+          },
             rows.map(row => h('div', {
               key: row.id,
               className: [
                 'pinned-row',
                 row.id === activeId ? 'pinned-row--active' : '',
                 row.id === dragId ? 'pinned-row--dragging' : '',
+                over !== null && over.id === row.id && over.half === 'before' ? 'pinned-row--before' : '',
+                over !== null && over.id === row.id && over.half === 'after' ? 'pinned-row--after' : '',
               ].filter(Boolean).join(' '),
               role: 'button',
               tabIndex: 0,
@@ -209,13 +239,19 @@ window.__ModuleLoader__.load({
               onDragOver: (event) => {
                 event.preventDefault()
                 event.dataTransfer.dropEffect = 'move'
+                const rect = event.currentTarget.getBoundingClientRect()
+                const half = event.clientY - rect.top < rect.height / 2 ? 'before' : 'after'
+                if (over === null || over.id !== row.id || over.half !== half) setOver({ id: row.id, half })
               },
               onDrop: (event) => {
                 event.preventDefault()
                 event.stopPropagation()
-                move(row.id)
+                move(row.id, over !== null && over.id === row.id ? over.half : 'before')
               },
-              onDragEnd: () => { setDragId(null) },
+              onDragEnd: () => {
+                setDragId(null)
+                setOver(null)
+              },
             },
             h('span', {
               className: 'pinned-row__status',
