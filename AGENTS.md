@@ -15,6 +15,28 @@
 - 需要确认某个服务方法、事件、槽位是否真实存在时，优先用运行时 inspection 工具；查不到就在交付里说明「未核实」，不要编造。
 - 模板从 `dsh-doc` 的 `templates/decoration`（UI）或 `templates/mcp` 复制到工作区再改。`app.asar` 内的模板不能就地安装或直接用 node 跑。
 
+## 读 DSH 源码与运行时事实
+
+- 单个文件：直接用 read 工具读 `$env:DSH_INSTALL_DIR\..\<包名>\src\...`，read 能进 `app.asar`。
+- 列目录、全文搜索：PATH 里的 `ls` / `rg` / `node` 都进不了 asar，要用运行中的 Electron：设 `ELECTRON_RUN_AS_NODE=1` 后执行 `$env:DSH_NODE_EXECUTABLE <脚本>`（Windows 上用 `ProcessStartInfo` 并等它退出，`&` 不可靠）。
+- 打包包的 `files` 带 `src/`，Host/Client 的 TS 源码可直接读：**以源码为准**，不要凭印象写字段名和方法名。
+- `dsh --profile desktop --dump-config` 会被拒绝（桌面 profile 由应用独占）。要确认装载结果，看 `plugin_manager` 返回值和状态文件，不要指望 CLI。
+
+## 工程约定：扩展点与共享资源
+
+- 侧边栏常驻区：`sidebar.session.action`（HOC 槽位，shell 把「新会话」按钮作为 `children` 传入，返回「按钮 + 自定义块」）。置顶块就是挂在这里。
+- 主栏页面：`main`（keyed，`key` 同时是 `sidebar.panellist` 的入口 id）。
+- `sidebar.workspaces` 是单槽且由 ui-workspace 独占，**插不进段落**；要么另加入口，要么整体替换（不划算，别做）。
+- 图标、状态点、提示条一律用 `@deepseek-ai/dsh-client-ui-primitives`（`Icon*Regular`、`StateDot`、`Tooltip`），用 `require` 取；它是 module loader 的 baseline external，不要自绘一套。
+- 颜色只用主题 token：`--dsw-alias-label-{primary,secondary,tertiary}`、`--dsw-alias-bg-{base,layer-1,layer-2}`、`--dsw-alias-border-l1/l2`、`--dsw-alias-interactive-bg-hover`、`--dsw-alias-state-business-primary`。
+- 会话摘要够用的字段：`running`（运行中）、`displayTitle`（标题）、`retainedBy.mainView`（当前选中）；工作区快照有 `pinnedSessionIds`（全局置顶，按置顶时间倒序）、`archivedSessionIds`、`items[]`（`workspaceId` / `title` / `sessionIds`）。
+- 拖动插入线不要另设计：内置是 `::before/::after`、12px 高、±7px、55°/125° 双三角 + 2px 横线，见 `dsh-client-ui-workspace/src/client/rows/Rows.module.css` 的 `dropBefore/dropAfter`。
+
+## Host 侧注意
+
+- 会话创建事件不一定触发：内置「新建会话」会**复用**已有空白会话，只挂 `session/created` 会漏。要覆盖时同时挂 `session/created` + `agent/created`，并在激活时扫一遍 `sessionListMetadata.blank === true` 的草稿（读法：`ctx.sessionProjections.stateOf(session, 'sessionListMetadata')`）。
+- 权限预设：`permissionPresets.names` 含 `auto` 才表示 Auto 可用；`defaultPreset` 构造时就校验，不接受 `auto`，改配置这条路走不通。
+
 ## 工作范围
 
 - 一次只改一个插件目录，除非任务明确要跨插件联动。改完要顺手确认没把别的插件带崩。
@@ -40,9 +62,13 @@
 ## 验证（不能跳过）
 
 - 判断是否装好，看 `plugin_manager` 返回的 `application`：`applied` 才算生效，`restart-required` 要重启后重验，`failed` 要先诊断。
+- 改动生效靠**完全退出 DeepSeek Desktop 再打开**：桌面端没有 dev watcher，"刷新页面"不存在；链接安装的目录改了 `client.js` / `index.js`，重启后才会加载。
+- 本机 GUI（`$env:DSH_WEB_URL`）对未授权浏览器返回 **401**，agent 打不开页面（Playwright 也进不去）。界面结论以用户确认为准，不要承诺"我看过了"。
+- 拿不到界面时用状态文件取证：
+  - 会话权限：`~/.dsh/storages/session_projcache/sessions/<sessionId>.json` 里的 `permissions.preset`
+  - 置顶/归档：`~/.dsh/storages/workspace.json` 的 `pinnedSessionIds` / `archivedSessionIds`
 - 新插件：在 Plugins 面板确认标题、描述、图标、详情页都对，没有 metadata 诊断或意外回退。
-- UI 改动：刷新页面后在真实槽位里看到效果；用截图或明确写出「未能验证」及原因。
-- 交付时分清三件事：**已验证**（做了什么、看到什么）、**未执行**、**失败**。构建通过、安装成功都不等于功能生效。
+- 交付时分清三件事：**已验证**（做了什么、看到什么）、**未执行**、**失败**。构建通过、安装成功、界面"看着像"都不等于功能生效。
 
 ## 提交
 

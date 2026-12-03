@@ -27,10 +27,10 @@ jeffin-dsh-plugins/
 
 ## 插件清单
 
-| 插件 | 作用 | 状态 |
+| 插件 | 版本 | 作用 |
 | --- | --- | --- |
-| [`pinned-sessions`](pinned-sessions/docs/DETAIL.md) | 左侧边栏顶部的全局置顶列表，点一行直接进会话 | 0.2.0，待重启确认 |
-| [`auto-review-new-session`](auto-review-new-session/docs/DETAIL.md) | 新会话与空白草稿直接切到 Auto 审查权限模式 | 0.2.0，待重启确认 |
+| [`pinned-sessions`](pinned-sessions/docs/DETAIL.md) | 0.4.1 | 左侧边栏顶部的全局置顶列表：点一行进会话、选中高亮、运行中圆点、拖动排序 |
+| [`auto-review-new-session`](auto-review-new-session/docs/DETAIL.md) | 0.2.0 | 新会话与空白草稿直接切到 Auto 审查权限模式 |
 
 新增插件时补一行，这行表是该目录的索引入口。
 
@@ -86,10 +86,17 @@ export function apply(ctx) {
 
 ## 安装与调试
 
-1. **安装**：插件面板 **Plugins → Add plugin** 选插件目录；或者让 agent 用 `plugin_manager` 的 `install_bundle`，`target` 传插件目录的绝对路径。
-2. **生效**：首次安装走 HMR，一般不用重启；**替换已安装的同名包需要重启**才能加载新的 JS。
+1. **安装**：插件面板 **Plugins → Add plugin** 选插件目录；或者让 agent 用 `plugin_manager` 的 `install_bundle`，`target` 传插件目录的绝对路径。安装是**链接**（`link:D:/...`），不是拷贝，改了源文件不用重装。
+2. **生效**：改了 `index.js` / `client.js`（包括面板文案、图标）之后，**完全退出 DeepSeek Desktop 再打开**。桌面端没有 dev watcher，也没有"刷新页面"这回事。
 3. **看结果**：以 `plugin_manager` 返回的 `application` 为准（`applied` / `restart-required` / `failed`），日志和进程列表都不算。
-4. **验证**：Host 侧能力开新会话试；UI 改动刷新页面后实际看效果。
+4. **验证**：Host 侧能力开新会话试；UI 改动重启后看真实槽位。
+
+## 排障与取证
+
+- **本机 GUI 打不开**：`http://127.0.0.1:<port>` 对未经桌面端授权的浏览器返回 401（端口每次启动会变）。agent 不能替你截图验界面，界面结论由你确认。
+- **没有界面时怎么查真实状态**：会话权限看 `~/.dsh/storages/session_projcache/sessions/<sessionId>.json` 的 `permissions.preset`；置顶/归档看 `~/.dsh/storages/workspace.json` 的 `pinnedSessionIds` / `archivedSessionIds`。这些是运行时写下的记录，比界面标签可信。
+- **`dsh --profile desktop` 命令被拒绝**：桌面 profile 由应用独占，`--dump-config` 之类的 CLI 用不了。
+- **想看 dsh 自己的实现**：包装在 `app.asar` 里，单文件可以直接 read；列目录/搜索需要 `ELECTRON_RUN_AS_NODE=1` 跑 `$env:DSH_NODE_EXECUTABLE`。详见 `AGENTS.md`。
 
 ## 命名与 scope
 
