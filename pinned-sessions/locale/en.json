@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Pinned sessions",
-    "description": "Adds a Pinned sidebar entry that lists every pinned session across all workspaces in one page.",
+    "description": "Lists pinned sessions from every workspace at the top of the sidebar; clicking a row opens that session.",
     "detail": "docs/DETAIL.md"
   }
 }
