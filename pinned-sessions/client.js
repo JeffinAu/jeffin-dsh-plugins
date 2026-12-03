@@ -9,7 +9,11 @@
  *
  * It occupies `sidebar.session.action`, the HOC seat around the New Session
  * row: the shell hands us the button as `children` and we return the same
- * button with our list above the browser.
+ * button with our list below it.
+ *
+ * Artwork comes from the shared primitives package, the same assets the native
+ * session rows use: the pin glyph for the unpin action and `StateDot` for the
+ * running status.
  */
 window.__ModuleLoader__.load({
   id: '@local/pinned-sessions',
@@ -17,19 +21,33 @@ window.__ModuleLoader__.load({
     const React = require('react')
     const h = React.createElement
 
+    // The module loader registers the primitives package as a baseline
+    // external. Keep the dock usable if it is ever absent: no icons, no dot.
+    let primitives = {}
+    try {
+      primitives = require('@deepseek-ai/dsh-client-ui-primitives') || {}
+    } catch (error) {
+      console.warn('pinned-sessions: primitives unavailable:', error)
+    }
+    const IconPinFillRegular = primitives.IconPinFillRegular
+    const StateDot = primitives.StateDot
+    const Tooltip = primitives.Tooltip
+
     const NS = 'pinnedSessions'
 
     const zh = {
       title: '置顶',
-      empty: '还没有置顶会话',
-      unpin: '取消置顶 {title}',
+      unpin: '取消置顶',
+      unpinNamed: '取消置顶 {title}',
       open: '打开 {title}',
+      running: '运行中',
     }
     const en = {
       title: 'Pinned',
-      empty: 'No pinned sessions',
-      unpin: 'Unpin {title}',
+      unpin: 'Unpin',
+      unpinNamed: 'Unpin {title}',
       open: 'Open {title}',
+      running: 'Running',
     }
 
     const styles = `
@@ -37,26 +55,35 @@ window.__ModuleLoader__.load({
 .pinned-dock__head { display: flex; align-items: baseline; gap: 6px; padding: 2px 10px 0; font-size: 11px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--dsw-alias-label-tertiary, rgba(127,127,127,.9)); }
 .pinned-dock__count { font-weight: 500; }
 .pinned-dock__list { display: flex; flex-direction: column; gap: 1px; max-height: 32vh; overflow: auto; }
-.pinned-row { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: 6px; cursor: pointer; color: var(--dsw-alias-label-primary, inherit); font-size: 13px; }
+.pinned-row { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px; border-radius: 6px; cursor: pointer; color: var(--dsw-alias-label-primary, inherit); font-size: 13px; }
 .pinned-row:hover { background: var(--dsw-alias-bg-layer-2, rgba(127,127,127,.12)); }
 .pinned-row:focus-visible { outline: 2px solid var(--dsw-alias-border-l2, rgba(80,140,255,.9)); outline-offset: -2px; }
+.pinned-row__status { flex: none; width: 16px; height: 16px; display: flex; align-items: center; justify-content: center; }
 .pinned-row__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pinned-row__workspace { flex: none; max-width: 34%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--dsw-alias-label-tertiary, rgba(127,127,127,.9)); }
-.pinned-row__unpin { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--dsw-alias-label-tertiary, rgba(127,127,127,.9)); cursor: pointer; opacity: 0; }
-.pinned-row:hover .pinned-row__unpin, .pinned-row__unpin:focus-visible { opacity: 1; }
+.pinned-row__unpin { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--dsw-alias-label-tertiary, rgba(127,127,127,.9)); cursor: pointer; }
 .pinned-row__unpin:hover { color: var(--dsw-alias-label-primary, inherit); background: var(--dsw-alias-bg-layer-1, rgba(127,127,127,.18)); }
+.pinned-row__unpin:focus-visible { outline: 2px solid var(--dsw-alias-border-l2, rgba(80,140,255,.9)); outline-offset: -2px; }
 `
 
-    function PinGlyph({ size }) {
-      const edge = size === undefined ? 14 : size
-      return h('svg', {
-        width: edge, height: edge, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true, focusable: false,
-      },
-      h('path', {
-        d: 'M8 1.6c-2 0-3.6 1.6-3.6 3.6 0 2.6 3.6 7.2 3.6 7.2s3.6-4.6 3.6-7.2c0-2-1.6-3.6-3.6-3.6Z',
-        fill: 'currentColor',
-      }),
-      h('circle', { cx: 8, cy: 5.2, r: 1.5, fill: 'var(--dsw-alias-bg-base, #fff)' }))
+    /** Shared pin asset, or a text label when the primitives package is absent. */
+    function UnpinIcon() {
+      return IconPinFillRegular === undefined ? '×' : h(IconPinFillRegular, { size: 14 })
+    }
+
+    /** The native row's unpin control: the shared pin glyph with the shared tooltip. */
+    function UnpinButton({ label, onUnpin }) {
+      const button = h('button', {
+        type: 'button',
+        className: 'pinned-row__unpin',
+        'aria-label': label,
+        onClick: (event) => {
+          event.stopPropagation()
+          onUnpin()
+        },
+      }, h(UnpinIcon, null))
+      if (Tooltip === undefined) return button
+      return h(Tooltip, { label, side: 'bottom', align: 'end', delayMs: 500, portal: true }, button)
     }
 
     /** HOC occupant: the shell's New Session row comes back as `children`. */
@@ -88,6 +115,7 @@ window.__ModuleLoader__.load({
           id,
           title: (summary !== undefined && (summary.displayTitle !== undefined ? summary.displayTitle : summary.title)) || id,
           workspace: owner !== undefined && owner.title !== undefined ? owner.title : '',
+          running: summary !== undefined && summary.running === true,
         }
       })
 
@@ -113,19 +141,17 @@ window.__ModuleLoader__.load({
                 openSession(row.id)
               },
             },
-            h(PinGlyph, { size: 13 }),
+            h('span', {
+              className: 'pinned-row__status',
+              role: row.running ? 'img' : undefined,
+              'aria-label': row.running ? t('running') : undefined,
+            }, row.running && StateDot !== undefined ? h(StateDot, { state: 'ongoing' }) : null),
             h('span', { className: 'pinned-row__title' }, row.title),
             row.workspace !== '' && h('span', { className: 'pinned-row__workspace' }, row.workspace),
-            h('button', {
-              type: 'button',
-              className: 'pinned-row__unpin',
-              title: t('unpin', { title: row.title }),
-              'aria-label': t('unpin', { title: row.title }),
-              onClick: (event) => {
-                event.stopPropagation()
-                unpinSession(row.id)
-              },
-            }, h(PinGlyph, { size: 12 })),
+            h(UnpinButton, {
+              label: t('unpinNamed', { title: row.title }),
+              onUnpin: () => { unpinSession(row.id) },
+            }),
             )),
           ),
         ),
