@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Auto review for new sessions",
+    "description": "Starts each new session in the Auto review permission preset instead of the workspace-write default.",
+    "detail": "docs/DETAIL.md"
+  }
+}

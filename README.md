@@ -29,7 +29,8 @@ jeffin-dsh-plugins/
 
 | 插件 | 作用 | 状态 |
 | --- | --- | --- |
-| （暂无） | | |
+| [`pinned-sessions`](pinned-sessions/docs/DETAIL.md) | 侧边栏「置顶」面板：跨工作区列出全部置顶会话，可打开、取消置顶 | 已安装，待界面确认 |
+| [`auto-review-new-session`](auto-review-new-session/docs/DETAIL.md) | 新会话创建时直接选用 Auto 审查权限模式 | 已安装，待新建会话确认 |
 
 新增插件时补一行，这行表是该目录的索引入口。
 

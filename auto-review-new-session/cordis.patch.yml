@@ -1,0 +1,3 @@
+- insert:
+    - id: auto-review-new-session
+      name: '@local/auto-review-new-session'
