@@ -1,6 +1,6 @@
 {
   "name": "@local/auto-review-new-session",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Starts every newly created dsh session in the Auto review permission preset",
