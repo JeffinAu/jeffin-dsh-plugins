@@ -57,6 +57,9 @@ window.__ModuleLoader__.load({
 .pinned-dock__list { display: flex; flex-direction: column; gap: 1px; max-height: 32vh; overflow: auto; }
 .pinned-row { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px; border-radius: 6px; cursor: pointer; color: var(--dsw-alias-label-primary, inherit); font-size: 13px; }
 .pinned-row:hover { background: var(--dsw-alias-bg-layer-2, rgba(127,127,127,.12)); }
+.pinned-row--active { background-color: var(--dsw-alias-interactive-bg-hover, rgba(127,127,127,.16)); }
+.pinned-row--dragging { opacity: .45; }
+.pinned-row:active { cursor: grabbing; }
 .pinned-row:focus-visible { outline: 2px solid var(--dsw-alias-border-l2, rgba(80,140,255,.9)); outline-offset: -2px; }
 .pinned-row__status { flex: none; width: 16px; height: 16px; display: flex; align-items: center; justify-content: center; }
 .pinned-row__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -86,6 +89,27 @@ window.__ModuleLoader__.load({
       return h(Tooltip, { label, side: 'bottom', align: 'end', delayMs: 500, portal: true }, button)
     }
 
+    /** Dock order, kept in this browser the way the shipped list keeps its own. */
+    const ORDER_KEY = 'pinned-sessions.order'
+
+    function readSavedOrder() {
+      try {
+        const raw = window.localStorage.getItem(ORDER_KEY)
+        const parsed = raw === null ? [] : JSON.parse(raw)
+        return Array.isArray(parsed) ? parsed.filter(id => typeof id === 'string') : []
+      } catch {
+        return []
+      }
+    }
+
+    function writeSavedOrder(ids) {
+      try {
+        window.localStorage.setItem(ORDER_KEY, JSON.stringify(ids))
+      } catch (error) {
+        console.warn('pinned-sessions: could not save the dock order:', error)
+      }
+    }
+
     /** HOC occupant: the shell's New Session row comes back as `children`. */
     function PinnedDock(props) {
       const { wide, children, sessions, workspaces, openSession, unpinSession, t } = props
@@ -100,15 +124,43 @@ window.__ModuleLoader__.load({
         React.useCallback(() => sessions.list.getSnapshot(), [sessions]),
       )
 
+      const pinnedIds = Array.isArray(workspaceSnapshot.pinnedSessionIds) ? workspaceSnapshot.pinnedSessionIds : []
+
+      // Hooks must run before any early return: the rail and the empty case
+      // still mount this component.
+      const [savedOrder, setSavedOrder] = React.useState(readSavedOrder)
+      const [dragId, setDragId] = React.useState(null)
+      // Pins the user has already placed keep their saved order; a pin made
+      // after that leads, the way the Host puts the newest pin first.
+      const orderedIds = React.useMemo(() => {
+        const placed = savedOrder.filter(id => pinnedIds.includes(id))
+        const fresh = pinnedIds.filter(id => !savedOrder.includes(id))
+        return [...fresh, ...placed]
+      }, [pinnedIds, savedOrder])
+
       // The rail shows icons only; the dock needs the wide column.
       if (wide !== true) return children
-
-      const pinnedIds = Array.isArray(workspaceSnapshot.pinnedSessionIds) ? workspaceSnapshot.pinnedSessionIds : []
       if (pinnedIds.length === 0) return children
+
+      const move = (targetId) => {
+        if (dragId === null || dragId === targetId) return
+        const next = orderedIds.filter(id => id !== dragId)
+        const index = next.indexOf(targetId)
+        if (index < 0) return
+        next.splice(index, 0, dragId)
+        setSavedOrder(next)
+        writeSavedOrder(next)
+        setDragId(null)
+      }
 
       const workspaceItems = Array.isArray(workspaceSnapshot.items) ? workspaceSnapshot.items : []
       const byId = sessionSnapshot.byId === undefined ? {} : sessionSnapshot.byId
-      const rows = pinnedIds.map((id) => {
+      // The open Session is the one the main view retains, the same fact the
+      // shipped rows use for their selected state.
+      const activeId = Object.values(byId).find(summary =>
+        summary !== undefined && summary !== null
+        && summary.retainedBy !== undefined && (summary.retainedBy.mainView ?? 0) > 0)?.id
+      const rows = orderedIds.map((id) => {
         const summary = byId[id]
         const owner = workspaceItems.find(item => Array.isArray(item.sessionIds) && item.sessionIds.includes(id))
         return {
@@ -130,16 +182,40 @@ window.__ModuleLoader__.load({
           h('div', { className: 'pinned-dock__list' },
             rows.map(row => h('div', {
               key: row.id,
-              className: 'pinned-row',
+              className: [
+                'pinned-row',
+                row.id === activeId ? 'pinned-row--active' : '',
+                row.id === dragId ? 'pinned-row--dragging' : '',
+              ].filter(Boolean).join(' '),
               role: 'button',
               tabIndex: 0,
+              draggable: true,
+              'aria-current': row.id === activeId ? 'page' : undefined,
               title: t('open', { title: row.title }),
-              onClick: () => { openSession(row.id) },
+              onClick: () => {
+                if (dragId !== null) return
+                openSession(row.id)
+              },
               onKeyDown: (event) => {
                 if (event.key !== 'Enter' && event.key !== ' ') return
                 event.preventDefault()
                 openSession(row.id)
               },
+              onDragStart: (event) => {
+                event.dataTransfer.effectAllowed = 'move'
+                try { event.dataTransfer.setData('text/plain', row.id) } catch { /* some platforms reject the payload */ }
+                setDragId(row.id)
+              },
+              onDragOver: (event) => {
+                event.preventDefault()
+                event.dataTransfer.dropEffect = 'move'
+              },
+              onDrop: (event) => {
+                event.preventDefault()
+                event.stopPropagation()
+                move(row.id)
+              },
+              onDragEnd: () => { setDragId(null) },
             },
             h('span', {
               className: 'pinned-row__status',
