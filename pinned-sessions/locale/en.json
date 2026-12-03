@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Pinned sessions",
+    "description": "Adds a Pinned sidebar entry that lists every pinned session across all workspaces in one page.",
+    "detail": "docs/DETAIL.md"
+  }
+}

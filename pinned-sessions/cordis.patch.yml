@@ -1,0 +1,3 @@
+- insert:
+    - id: pinned-sessions
+      name: '@local/pinned-sessions'
